@@ -84,37 +84,11 @@ class PdfAnnotationView extends FileView {
   }
 
   async onOpen(): Promise<void> {
-    console.info("[obsidian-handwriting] annotation view onOpen", {
-      file: this.file?.path ?? null,
-      viewType: this.getViewType()
-    });
     this.contentEl.empty();
     this.contentEl.addClass("ohw-view");
     this.rootEl = this.contentEl.createDiv({ cls: "ohw-root" });
     this.toolbarEl = this.rootEl.createDiv({ cls: "ohw-toolbar" });
     this.pagesHostEl = this.rootEl.createDiv({ cls: "ohw-pages-host" });
-    this.pagesHostEl.addEventListener(
-      "pointerdown",
-      (event) => {
-        this.logDomInputEvent("pages-host:pointerdown", event);
-      },
-      true
-    );
-    this.pagesHostEl.addEventListener(
-      "mousedown",
-      (event) => {
-        this.logDomInputEvent("pages-host:mousedown", event);
-      },
-      true
-    );
-    this.pagesHostEl.addEventListener(
-      "touchstart",
-      (event) => {
-        this.logDomInputEvent("pages-host:touchstart", event);
-      },
-      true
-    );
-
     this.registerDomEvent(window, "keydown", (event) => {
       const syntheticConfig = this.plugin.getSyntheticEraserConfig();
       if (!syntheticConfig.enabled || !this.matchesSyntheticEraserKeyEvent(event, syntheticConfig.key)) {
@@ -123,7 +97,6 @@ class PdfAnnotationView extends FileView {
       if (!this.syntheticEraserActive) {
         this.syntheticEraserActive = true;
         this.refreshToolButtons();
-        console.info("[obsidian-handwriting] synthetic eraser active", { key: syntheticConfig.key });
       }
     }, true);
 
@@ -135,7 +108,6 @@ class PdfAnnotationView extends FileView {
       if (this.syntheticEraserActive) {
         this.syntheticEraserActive = false;
         this.refreshToolButtons();
-        console.info("[obsidian-handwriting] synthetic eraser inactive", { key: syntheticConfig.key });
       }
     }, true);
 
@@ -162,7 +134,6 @@ class PdfAnnotationView extends FileView {
   }
 
   async onLoadFile(file: TFile): Promise<void> {
-    console.info("[obsidian-handwriting] annotation view onLoadFile", { file: file.path });
     await this.loadFileIntoView(file);
   }
 
@@ -180,7 +151,6 @@ class PdfAnnotationView extends FileView {
   }
 
   private async loadFileIntoView(file: TFile): Promise<void> {
-    console.info("[obsidian-handwriting] loadFileIntoView", { file: file.path });
     this.file = file;
     this.annotationPath = `${file.path}.handwriting.json`;
     this.leaf.setEphemeralState({ file: file.path });
@@ -274,9 +244,6 @@ class PdfAnnotationView extends FileView {
   }
 
   private async renderPdfPages(): Promise<void> {
-    console.info("[obsidian-handwriting] renderPdfPages:start", {
-      file: this.file?.path ?? null
-    });
     if (!this.file) {
       this.pagesHostEl.empty();
       this.pagesHostEl.createDiv({ cls: "ohw-status", text: "Open a PDF to annotate." });
@@ -307,7 +274,6 @@ class PdfAnnotationView extends FileView {
         await this.renderSinglePage(pageNumber, page);
       }
       this.renderAllPageStrokes();
-      console.info("[obsidian-handwriting] renderPdfPages:done", { pages: pdf.numPages });
       new Notice(`Loaded ${pdf.numPages} pages for annotation.`);
     } catch (error) {
       console.error(error);
@@ -353,15 +319,6 @@ class PdfAnnotationView extends FileView {
     }
 
     this.pageLayers.set(pageNumber, { pageNumber, drawCanvas, drawCtx });
-    console.info("[obsidian-handwriting] draw canvas ready", {
-      pageNumber,
-      drawWidth: drawCanvas.width,
-      drawHeight: drawCanvas.height,
-      cssWidth: drawCanvas.style.width,
-      cssHeight: drawCanvas.style.height,
-      pointerEvents: drawCanvas.style.pointerEvents || "(default)",
-      zIndex: drawCanvas.style.zIndex || "(default)"
-    });
     this.setupPointerHandlersForPage(pageNumber, drawCanvas);
   }
 
@@ -369,14 +326,6 @@ class PdfAnnotationView extends FileView {
     drawCanvas.addEventListener("contextmenu", (event) => {
       // Some stylus erasers are reported as right-click; keep canvas input uninterrupted.
       event.preventDefault();
-    });
-
-    drawCanvas.addEventListener("mousedown", (event) => {
-      this.logDomInputEvent(`canvas:mousedown:p${pageNumber}`, event);
-    });
-
-    drawCanvas.addEventListener("touchstart", (event) => {
-      this.logDomInputEvent(`canvas:touchstart:p${pageNumber}`, event);
     });
 
     drawCanvas.addEventListener("pointerdown", (event) => {
@@ -389,7 +338,6 @@ class PdfAnnotationView extends FileView {
       this.currentPageNumber = pageNumber;
       const strokeTool = this.resolveToolForPointerEvent(event);
       const lineMode = event.ctrlKey && (strokeTool === "pen" || strokeTool === "highlighter");
-      this.logPointerDebug("pointerdown", pageNumber, event, strokeTool);
       const firstPoint = this.eventToPoint(event, drawCanvas);
       this.currentStroke = {
         tool: strokeTool,
@@ -508,19 +456,6 @@ class PdfAnnotationView extends FileView {
     this.hardwareEraserActive = useHardwareEraser;
     const useSyntheticEraser = this.syntheticEraserActive;
     this.refreshToolButtons();
-    console.info("[obsidian-handwriting] tool resolution", {
-      pointerType: event.pointerType,
-      button: event.button,
-      buttons: event.buttons,
-      pressure: event.pressure,
-      tiltX: event.tiltX,
-      tiltY: event.tiltY,
-      twist: event.twist,
-      selectedTool: this.activeTool,
-      hardwareEraserActive: useHardwareEraser,
-      syntheticEraserActive: useSyntheticEraser,
-      resolvedTool: useHardwareEraser || useSyntheticEraser ? "eraser" : this.activeTool
-    });
     return useHardwareEraser || useSyntheticEraser ? "eraser" : this.activeTool;
   }
 
@@ -536,73 +471,6 @@ class PdfAnnotationView extends FileView {
     const isMouseReportedStylus = event.pointerType === "mouse" && event.pressure > 0;
     const isMouseButtonEraser = event.button === 2 || event.button === 5 || (buttons & 2) === 2 || (buttons & 32) === 32;
     return isMouseReportedStylus && isMouseButtonEraser;
-  }
-
-  private logPointerDebug(phase: string, pageNumber: number, event: PointerEvent, resolvedTool: DrawTool): void {
-    console.info("[obsidian-handwriting] pointer event", {
-      phase,
-      pageNumber,
-      pointerId: event.pointerId,
-      pointerType: event.pointerType,
-      button: event.button,
-      buttons: event.buttons,
-      pressure: event.pressure,
-      tiltX: event.tiltX,
-      tiltY: event.tiltY,
-      twist: event.twist,
-      width: event.width,
-      height: event.height,
-      activeTool: this.activeTool,
-      hardwareEraserActive: this.hardwareEraserActive,
-      resolvedTool
-    });
-  }
-
-  private logDomInputEvent(label: string, event: Event): void {
-    const target = event.target as HTMLElement | null;
-    const currentTarget = event.currentTarget as HTMLElement | null;
-    const base = {
-      label,
-      type: event.type,
-      targetTag: target?.tagName,
-      targetClass: target?.className,
-      currentTargetTag: currentTarget?.tagName,
-      currentTargetClass: currentTarget?.className
-    };
-
-    if (event instanceof PointerEvent) {
-      console.info("[obsidian-handwriting] dom input", {
-        ...base,
-        pointerType: event.pointerType,
-        button: event.button,
-        buttons: event.buttons,
-        pressure: event.pressure,
-        width: event.width,
-        height: event.height
-      });
-      return;
-    }
-
-    if (event instanceof MouseEvent) {
-      console.info("[obsidian-handwriting] dom input", {
-        ...base,
-        button: event.button,
-        buttons: event.buttons
-      });
-      return;
-    }
-
-    if (event instanceof TouchEvent) {
-      console.info("[obsidian-handwriting] dom input", {
-        ...base,
-        touches: event.touches.length,
-        targetTouches: event.targetTouches.length,
-        changedTouches: event.changedTouches.length
-      });
-      return;
-    }
-
-    console.info("[obsidian-handwriting] dom input", base);
   }
 
   private getStrokesForPage(pageNumber: number): Stroke[] {
@@ -822,11 +690,6 @@ export default class ObsidianHandwritingPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
 
-    console.info("[obsidian-handwriting] plugin loaded", {
-      version: this.manifest.version,
-      loadedAt: new Date().toISOString()
-    });
-
     const workerVaultPath = normalizePath(
       `${this.app.vault.configDir}/plugins/${this.manifest.id}/pdf.worker.mjs`
     );
@@ -835,56 +698,24 @@ export default class ObsidianHandwritingPlugin extends Plugin {
     this.registerView(PDF_ANNOTATION_VIEW_TYPE, (leaf) => new PdfAnnotationView(leaf, this));
     this.addSettingTab(new ObsidianHandwritingSettingsTab(this.app, this));
 
-    this.registerDomEvent(window, "pointerdown", (event) => {
-      console.info("[obsidian-handwriting] global:pointerdown", {
-        pointerType: event.pointerType,
-        button: event.button,
-        buttons: event.buttons,
-        pressure: event.pressure,
-        targetTag: (event.target as HTMLElement | null)?.tagName,
-        targetClass: (event.target as HTMLElement | null)?.className
-      });
-    }, true);
-
-    this.registerDomEvent(window, "mousedown", (event) => {
-      console.info("[obsidian-handwriting] global:mousedown", {
-        button: event.button,
-        buttons: event.buttons,
-        targetTag: (event.target as HTMLElement | null)?.tagName,
-        targetClass: (event.target as HTMLElement | null)?.className
-      });
-    }, true);
-
     this.registerEvent(this.app.workspace.on("file-open", (file) => {
-      console.info("[obsidian-handwriting] workspace:file-open", {
-        file: file?.path ?? null,
-        extension: file?.extension ?? null,
-        autoSwitchBusy: this.isAutoSwitchingPdfView
-      });
       if (!file || file.extension.toLowerCase() !== "pdf" || this.isAutoSwitchingPdfView) {
         return;
       }
 
       const leaf = this.app.workspace.activeLeaf;
-      console.info("[obsidian-handwriting] workspace:auto-switch-check", {
-        hasLeaf: Boolean(leaf),
-        leafType: leaf?.getViewState().type ?? null
-      });
       if (!leaf || leaf.getViewState().type === PDF_ANNOTATION_VIEW_TYPE) {
         return;
       }
 
       this.isAutoSwitchingPdfView = true;
-      console.info("[obsidian-handwriting] workspace:auto-switch-start", { file: file.path });
       void leaf
         .setViewState({
           type: PDF_ANNOTATION_VIEW_TYPE,
           active: true,
           state: { file: file.path }
         })
-        .then(() => {
-          console.info("[obsidian-handwriting] workspace:auto-switch-done", { file: file.path });
-        })
+        .then(() => {})
         .catch((error) => {
           console.error(error);
           new Notice("Failed to switch PDF into annotation view.");
