@@ -1,0 +1,21 @@
+{
+  "name": "obsidian_handwriting",
+  "version": "0.0.1",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node build.mjs --watch",
+    "build": "node build.mjs --production",
+    "check": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Custom Obsidian plugin for handwriting workflows.",
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "esbuild": "^0.27.4",
+    "obsidian": "^1.12.3",
+    "pdfjs-dist": "^5.4.624",
+    "typescript": "^5.9.3"
+  }
+}
