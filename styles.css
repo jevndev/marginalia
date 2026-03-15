@@ -74,5 +74,5 @@
 .ohw-draw-canvas {
 	position: absolute;
 	inset: 0;
-	touch-action: none;
+	touch-action: pan-y;
 }

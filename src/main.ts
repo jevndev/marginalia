@@ -58,7 +58,7 @@ class PdfAnnotationView extends FileView {
   private hardwareEraserActive = false;
   private syntheticEraserActive = false;
   private refreshToolButtons: () => void = () => {};
-  private penColor = "#ff3a00";
+  private penColor = "#131313";
   private penSize = 2.8;
   private highlighterSize = 12;
   private eraserSize = 18;
@@ -380,6 +380,10 @@ class PdfAnnotationView extends FileView {
     });
 
     drawCanvas.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch") {
+        // Allow finger drags to scroll the PDF container.
+        return;
+      }
       event.preventDefault();
       drawCanvas.setPointerCapture(event.pointerId);
       this.currentPageNumber = pageNumber;
