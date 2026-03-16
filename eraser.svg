@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools -->
+
+<svg
+   fill="#000000"
+   width="800px"
+   height="800px"
+   viewBox="0 0 1920 1920"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="eraser.svg"
+   inkscape:version="1.4.3 (fcd0343856, 2026-01-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.56607806"
+     inkscape:cx="540.56149"
+     inkscape:cy="303.84502"
+     inkscape:window-width="1420"
+     inkscape:window-height="843"
+     inkscape:window-x="10"
+     inkscape:window-y="107"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <path
+     d="m 1368.0864,387.34629 180.7124,180.7124 z m -715.21038,195.9834 -348.70224,348.6954 c -22.90533,22.9076 -38.17859,55.9958 -38.17859,89.08411 0,35.6323 15.27326,66.1766 38.17859,91.6282 l 519.22936,519.2293 c 25.45392,22.9077 55.99588,38.1786 91.62818,38.1786 33.08827,0 66.1765,-15.2709 89.08418,-38.1786 L 1352.8132,1283.2691 652.87148,583.32739 Z m 1058.82008,699.94161 -526.8683,529.41 c -145.0777,142.5315 -397.05695,142.5315 -539.59068,0 L 123.46369,1290.9057 C 52.199193,1219.6388 11.474293,1122.9203 11.474293,1021.1115 c 0,-101.81111 40.7249,-198.52961 111.991697,-269.79421 l 529.40549,-526.8683 z"
+     fill-rule="evenodd"
+     id="path1"
+     style="stroke-width:2.27348"
+     sodipodi:nodetypes="cccccsccsccccccccsccc" />
+  <path
+     d="m 1633.3923,999.89961 c 22.9054,-22.90763 38.1786,-55.99583 38.1786,-89.08413 0,-35.6323 -15.2732,-66.1766 -38.1786,-91.6282 L 1114.1629,299.958 c -25.4539,-22.9077 -55.9958,-38.1786 -91.6281,-38.1786 -33.08832,0 -66.17652,15.2709 -89.08422,38.1786 z M 225.86998,648.65338 752.73828,119.24339 c 145.0777,-142.5315 397.05692,-142.5315 539.59072,0 l 521.7734,521.77559 c 71.2645,71.2669 111.9894,167.9854 111.9894,269.7942 0,101.81112 -40.7249,198.52962 -111.9917,269.79422 l -529.4055,526.8683 z"
+     fill-rule="evenodd"
+     id="path1-7"
+     style="stroke-width:2.27348"
+     sodipodi:nodetypes="csccsccccccsccc" />
+</svg>

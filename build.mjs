@@ -19,6 +19,9 @@ const ctx = await esbuild.context({
   logLevel: "info",
   outfile: "main.js",
   sourcemap: production ? false : "inline",
+  loader: {
+    ".svg": "text"
+  },
   external: [
     "obsidian",
     "electron",

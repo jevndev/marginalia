@@ -1,6 +1,12 @@
 import { App, FileView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFPageProxy } from "pdfjs-dist/types/src/display/api";
+import eraserIconSvg from "../eraser.svg";
+import highlighterIconSvg from "../highlight.svg";
+import penIconSvg from "../pencil.svg";
+import redoIconSvg from "../redo.svg";
+import clearIconSvg from "../trash.svg";
+import undoIconSvg from "../undo.svg";
 
 const PDF_ANNOTATION_VIEW_TYPE = "obsidian-handwriting-pdf";
 
@@ -191,8 +197,14 @@ class PdfAnnotationView extends FileView {
     const eraserBtn = toolbar.createEl("button", { text: "Eraser" });
     const undoBtn = toolbar.createEl("button", { text: "Undo" });
     const redoBtn = toolbar.createEl("button", { text: "Redo" });
-    const saveBtn = toolbar.createEl("button", { text: "Save" });
     const clearBtn = toolbar.createEl("button", { text: "Clear" });
+
+    this.setButtonIcon(penBtn, penIconSvg, "Pen");
+    this.setButtonIcon(highlighterBtn, highlighterIconSvg, "Highlighter");
+    this.setButtonIcon(eraserBtn, eraserIconSvg, "Eraser");
+    this.setButtonIcon(undoBtn, undoIconSvg, "Undo");
+    this.setButtonIcon(redoBtn, redoIconSvg, "Redo");
+    this.setButtonIcon(clearBtn, clearIconSvg, "Clear");
 
     const colorInput = toolbar.createEl("input", { type: "color" });
     colorInput.value = this.penColor;
@@ -242,10 +254,6 @@ class PdfAnnotationView extends FileView {
       setToolButtonState();
     });
 
-    saveBtn.addEventListener("click", async () => {
-      await this.saveAnnotations(true);
-    });
-
     undoBtn.addEventListener("click", () => {
       this.undoLastAction();
     });
@@ -275,6 +283,42 @@ class PdfAnnotationView extends FileView {
       this.setActiveStrokeBaseSize(Number(sizeInput.value));
     });
 
+  }
+
+  private setButtonIcon(button: HTMLButtonElement, rawSvg: string, label: string): void {
+    button.empty();
+    button.addClass("ohw-icon-button");
+    button.setAttr("aria-label", label);
+    button.setAttr("title", label);
+
+    const normalizedSvg = this.normalizeSvgMarkup(rawSvg);
+    if (!normalizedSvg) {
+      button.setText(label);
+      return;
+    }
+
+    button.innerHTML = normalizedSvg;
+    const svgEl = button.querySelector("svg");
+    if (svgEl) {
+      svgEl.addClass("ohw-button-icon");
+      svgEl.setAttr("aria-hidden", "true");
+      svgEl.setAttr("focusable", "false");
+    }
+  }
+
+  private normalizeSvgMarkup(rawSvg: string): string {
+    const svgStart = rawSvg.indexOf("<svg");
+    const svgEnd = rawSvg.lastIndexOf("</svg>");
+    if (svgStart === -1 || svgEnd === -1) {
+      return "";
+    }
+
+    const svgMarkup = rawSvg.slice(svgStart, svgEnd + 6)
+      .replace(/fill=\"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\"/g, "fill=\"currentColor\"")
+      .replace(/\swidth=\"[^\"]*\"/g, "")
+      .replace(/\sheight=\"[^\"]*\"/g, "");
+
+    return svgMarkup;
   }
 
   private async renderPdfPages(): Promise<void> {

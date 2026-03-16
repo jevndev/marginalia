@@ -7,8 +7,7 @@
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: 12px;
+	gap: 8px;
 	box-sizing: border-box;
 }
 
@@ -30,17 +29,29 @@
 	width: 140px;
 }
 
+.ohw-toolbar .ohw-icon-button {
+	padding: 6px;
+	min-width: 34px;
+	min-height: 34px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.ohw-toolbar .ohw-button-icon {
+	width: 18px;
+	height: 18px;
+	display: block;
+	color: currentColor;
+}
+
 .ohw-pages-host {
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	padding: 12px;
-	background: var(--background-secondary);
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: 10px;
 }
 
 .ohw-status {
@@ -51,20 +62,20 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	align-items: flex-start;
+	align-items: stretch;
 }
 
 .ohw-page-label {
 	font-size: 12px;
 	color: var(--text-muted);
+	padding-inline: 2px;
 }
 
 .ohw-page-stack {
 	position: relative;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
 	overflow: hidden;
 	background: white;
+	width: 100%;
 }
 
 .ohw-pdf-canvas {
