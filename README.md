@@ -1,8 +1,14 @@
-# Obsidian Handwriting Plugin
+# Marginalia
 
-Custom Obsidian plugin scaffold using TypeScript + esbuild.
+An obsidian plugin which replaces the pdf viewer with one that allows you to annotate the pdf with a mouse or stylus.
 
-## Development
+# Methodology
+
+All existing "handwriting annotation for pdfs" plugins that I have tried were either too bloated or missed fundamental features I needed. Hence this plugin.
+
+I've used this project as a proving ground for primarily-AI-driven development. It is not fully vibe-coded as I've had to intervene in a few spots where I couldn't prompt the model to produce the exact functionality I want.
+
+# Development
 
 1. Install dependencies:
 
@@ -10,53 +16,35 @@ Custom Obsidian plugin scaffold using TypeScript + esbuild.
 npm install
 ```
 
-2. Build once:
+2. Build:
 
 ```bash
 npm run build
 ```
 
-3. Watch for changes:
-
-```bash
-npm run dev
-```
-
-## Load Into Obsidian
-
-1. In your vault, create plugin folder:
+3. In your vault, copy or symlink to the plugins folder:
 
 ```text
-<Vault>/.obsidian/plugins/obsidian-handwriting/
+<Vault>/.obsidian/plugins/marginalia/
 ```
 
-2. Copy these files into that folder:
-
-- `main.js`
-- `manifest.json`
-- `styles.css` (optional)
-
-3. In Obsidian:
+4. In Obsidian:
 
 - Open **Settings -> Community plugins**
 - Disable **Safe mode**
-- Enable **Obsidian Handwriting**
+- Enable **Marginalia**
 
-## Notes
 
-- The plugin entrypoint is `src/main.ts`.
-- Update `manifest.json` and `versions.json` when releasing new versions.
+# Eraser workaround
 
-## PDF Annotation (Current Milestone)
+On my environment \(Surface pro running ubuntu, with sway as a compositor and a Surface Pen\), the hardware eraser cannot be automatically detected by the plugin. Here is why:
 
-- Open any PDF in Obsidian.
-- Run command: `Obsidian Handwriting: Annotate active PDF`.
-- Use Pen/Eraser in the modal to draw with mouse, touch, or stylus pointer input.
-- Annotations are saved to a sidecar file at:
-	- `<pdf-path>.handwriting.json`
+* **libinput** correctly identifies the pen tip and the eraser as distinct input tools.
+* However, on **Wayland**, the compositor exposes both as `wl_pointer` events. By the time the events reach Electron/Chromium, all stylus identity information has been stripped — both the pen tip and eraser arrive as `pointerType: "mouse"` with identical button state.
+* Switching to **X11 mode** (`ELECTRON_OZONE_PLATFORM_HINT=x11`) improves things slightly: Chromium reports `pointerType: "pen"` for the pen tip. But the eraser still cannot be distinguished from the tip, because the X11 path does not expose the eraser tool identity through pointer events either.
 
-Current implementation notes:
+Because of this, a **synthetic eraser key** workaround is provided instead. You can configure a key (defaulted to `F20`) and the plugin will treat that key as a temporary eraser mode while it is held. I've then written a service for my surface that intercepts hardware eraser inputs at the libinput level and maps them to F20. The code for that can be found at `remap_eraser.py`.
 
-- Captures pressure-aware strokes when supported by the input device.
-- Stores annotation vectors (strokes), not a flattened PDF output yet.
-- This is a foundation for future page-aware, exportable PDF annotations.
+# External references
+
+* https://www.svgrepo.com/collection/instructure-ui-filled-interface-icons for some of the icons used in this project
