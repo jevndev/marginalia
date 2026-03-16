@@ -362,7 +362,7 @@ class PdfAnnotationView extends FileView {
 
   private async renderSinglePage(pageNumber: number, page: PDFPageProxy): Promise<void> {
     const baseViewport = page.getViewport({ scale: 1 });
-    const availableCssWidth = Math.max(320, this.pagesHostEl.clientWidth - 24);
+    const availableCssWidth = Math.max(320, this.pagesHostEl.clientWidth);
     const fitScale = availableCssWidth / Math.max(baseViewport.width, 1);
     const viewport = page.getViewport({ scale: fitScale });
     const deviceScale = window.devicePixelRatio || 1;
