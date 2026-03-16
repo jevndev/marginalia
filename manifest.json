@@ -1,9 +1,9 @@
 {
-  "id": "obsidian-handwriting",
-  "name": "Obsidian Handwriting",
-  "version": "0.0.1",
+  "id": "pdf-annotator",
+  "name": "PDF Annotator",
+  "version": "1.0.0",
   "minAppVersion": "1.5.0",
-  "description": "Custom plugin for handwriting-focused note workflows.",
-  "author": "Your Name",
+  "description": "Custom plugin for PDF annotation.",
+  "author": "jevndev",
   "isDesktopOnly": false
 }
