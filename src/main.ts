@@ -683,6 +683,11 @@ class PdfAnnotationView extends FileView {
       return;
     }
 
+    const renderPoints = this.getRenderablePoints(stroke);
+    if (renderPoints.length === 0) {
+      return;
+    }
+
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -696,20 +701,20 @@ class PdfAnnotationView extends FileView {
     }
 
     if (stroke.tool === "highlighter") {
-      if (stroke.points.length < 2) {
+      if (renderPoints.length < 2) {
         ctx.restore();
         return;
       }
-      const first = stroke.points[0];
-      const last = stroke.points[stroke.points.length - 1];
+      const first = renderPoints[0];
+      const last = renderPoints[renderPoints.length - 1];
       ctx.lineWidth = this.pointLineWidth(stroke, last.pressure, canvasEl);
       ctx.beginPath();
       ctx.moveTo(first.x * canvasEl.width, first.y * canvasEl.height);
       if (stroke.inputMode === "line") {
         ctx.lineTo(last.x * canvasEl.width, last.y * canvasEl.height);
       } else {
-        for (let i = 1; i < stroke.points.length; i += 1) {
-          const point = stroke.points[i];
+        for (let i = 1; i < renderPoints.length; i += 1) {
+          const point = renderPoints[i];
           ctx.lineTo(point.x * canvasEl.width, point.y * canvasEl.height);
         }
       }
@@ -719,12 +724,12 @@ class PdfAnnotationView extends FileView {
     }
 
     if (stroke.tool === "pen" && stroke.inputMode === "line") {
-      if (stroke.points.length < 2) {
+      if (renderPoints.length < 2) {
         ctx.restore();
         return;
       }
-      const first = stroke.points[0];
-      const last = stroke.points[stroke.points.length - 1];
+      const first = renderPoints[0];
+      const last = renderPoints[renderPoints.length - 1];
       ctx.lineWidth = this.pointLineWidth(stroke, last.pressure, canvasEl);
       ctx.beginPath();
       ctx.moveTo(first.x * canvasEl.width, first.y * canvasEl.height);
@@ -734,8 +739,8 @@ class PdfAnnotationView extends FileView {
       return;
     }
 
-    if (stroke.points.length === 1) {
-      const point = stroke.points[0];
+    if (renderPoints.length === 1) {
+      const point = renderPoints[0];
       const radius = this.pointLineWidth(stroke, point.pressure, canvasEl) / 2;
       ctx.beginPath();
       ctx.arc(point.x * canvasEl.width, point.y * canvasEl.height, radius, 0, Math.PI * 2);
@@ -749,9 +754,9 @@ class PdfAnnotationView extends FileView {
       return;
     }
 
-    for (let i = 1; i < stroke.points.length; i += 1) {
-      const prev = stroke.points[i - 1];
-      const curr = stroke.points[i];
+    for (let i = 1; i < renderPoints.length; i += 1) {
+      const prev = renderPoints[i - 1];
+      const curr = renderPoints[i];
       ctx.lineWidth = this.pointLineWidth(stroke, curr.pressure, canvasEl);
       ctx.beginPath();
       ctx.moveTo(prev.x * canvasEl.width, prev.y * canvasEl.height);
@@ -760,6 +765,51 @@ class PdfAnnotationView extends FileView {
     }
 
     ctx.restore();
+  }
+
+  private getRenderablePoints(stroke: Stroke): StrokePoint[] {
+    if (stroke.inputMode === "line") {
+      return stroke.points;
+    }
+    if (stroke.tool === "eraser") {
+      return stroke.points;
+    }
+    if (stroke.points.length < 3) {
+      return stroke.points;
+    }
+
+    // Use Chaikin corner cutting to reduce jitter in freehand pen/highlighter strokes.
+    let smoothed = stroke.points.map((point) => ({
+      x: point.x,
+      y: point.y,
+      pressure: point.pressure
+    }));
+
+    const iterations = smoothed.length > 16 ? 2 : 1;
+    for (let pass = 0; pass < iterations; pass += 1) {
+      if (smoothed.length < 3) {
+        break;
+      }
+      const next: StrokePoint[] = [smoothed[0]];
+      for (let i = 0; i < smoothed.length - 1; i += 1) {
+        const a = smoothed[i];
+        const b = smoothed[i + 1];
+        next.push({
+          x: a.x * 0.75 + b.x * 0.25,
+          y: a.y * 0.75 + b.y * 0.25,
+          pressure: a.pressure * 0.75 + b.pressure * 0.25
+        });
+        next.push({
+          x: a.x * 0.25 + b.x * 0.75,
+          y: a.y * 0.25 + b.y * 0.75,
+          pressure: a.pressure * 0.25 + b.pressure * 0.75
+        });
+      }
+      next.push(smoothed[smoothed.length - 1]);
+      smoothed = next;
+    }
+
+    return smoothed;
   }
 
   private pointLineWidth(stroke: Stroke, pressure: number, canvasEl: HTMLCanvasElement): number {
