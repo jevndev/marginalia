@@ -34,6 +34,10 @@ interface PageLayer {
   drawCtx: CanvasRenderingContext2D;
 }
 
+type HistoryAction =
+  | { type: "add-stroke"; pageNumber: number; stroke: Stroke }
+  | { type: "clear"; previousPages: Map<number, Stroke[]> };
+
 interface ObsidianHandwritingSettings {
   enableSyntheticEraserKey: boolean;
   syntheticEraserKey: string;
@@ -52,12 +56,15 @@ class PdfAnnotationView extends FileView {
   private pagesHostEl!: HTMLDivElement;
   private pageLayers = new Map<number, PageLayer>();
   private strokesByPage = new Map<number, Stroke[]>();
+  private undoStack: HistoryAction[] = [];
+  private redoStack: HistoryAction[] = [];
   private currentStroke: Stroke | null = null;
   private currentPageNumber: number | null = null;
   private activeTool: DrawTool = "pen";
   private hardwareEraserActive = false;
   private syntheticEraserActive = false;
   private refreshToolButtons: () => void = () => {};
+  private refreshHistoryButtons: () => void = () => {};
   private penColor = "#131313";
   private penSize = 2.8;
   private highlighterSize = 12;
@@ -76,7 +83,7 @@ class PdfAnnotationView extends FileView {
   }
 
   getDisplayText(): string {
-    return this.file ? `${this.file.name} Annotations` : "PDF Annotations";
+    return this.file?.name ?? "PDF Annotations";
   }
 
   getIcon(): string {
@@ -163,10 +170,13 @@ class PdfAnnotationView extends FileView {
     this.renderToken += 1;
     this.pageLayers.clear();
     this.strokesByPage.clear();
+    this.undoStack = [];
+    this.redoStack = [];
     this.currentStroke = null;
     this.currentPageNumber = null;
     this.hardwareEraserActive = false;
     this.syntheticEraserActive = false;
+    this.refreshHistoryButtons();
     if (this.pagesHostEl) {
       this.pagesHostEl.empty();
     }
@@ -179,6 +189,8 @@ class PdfAnnotationView extends FileView {
     const penBtn = toolbar.createEl("button", { text: "Pen", cls: "mod-cta" });
     const highlighterBtn = toolbar.createEl("button", { text: "Highlighter" });
     const eraserBtn = toolbar.createEl("button", { text: "Eraser" });
+    const undoBtn = toolbar.createEl("button", { text: "Undo" });
+    const redoBtn = toolbar.createEl("button", { text: "Redo" });
     const saveBtn = toolbar.createEl("button", { text: "Save" });
     const clearBtn = toolbar.createEl("button", { text: "Clear" });
 
@@ -201,6 +213,13 @@ class PdfAnnotationView extends FileView {
     };
     this.refreshToolButtons = setToolButtonState;
     setToolButtonState();
+
+    const refreshHistoryButtons = () => {
+      undoBtn.disabled = this.undoStack.length === 0;
+      redoBtn.disabled = this.redoStack.length === 0;
+    };
+    this.refreshHistoryButtons = refreshHistoryButtons;
+    refreshHistoryButtons();
 
     penBtn.addEventListener("click", () => {
       this.activeTool = "pen";
@@ -227,7 +246,22 @@ class PdfAnnotationView extends FileView {
       await this.saveAnnotations(true);
     });
 
+    undoBtn.addEventListener("click", () => {
+      this.undoLastAction();
+    });
+
+    redoBtn.addEventListener("click", () => {
+      this.redoLastAction();
+    });
+
     clearBtn.addEventListener("click", () => {
+      if (!this.hasAnyStrokes()) {
+        return;
+      }
+      this.pushHistoryAction({
+        type: "clear",
+        previousPages: this.clonePagesMap(this.strokesByPage)
+      });
       this.strokesByPage.clear();
       this.renderAllPageStrokes();
       this.scheduleAutosave();
@@ -372,7 +406,13 @@ class PdfAnnotationView extends FileView {
         return;
       }
       if (this.currentStroke.points.length > 0) {
-        this.getStrokesForPage(pageNumber).push(this.currentStroke);
+        const finalizedStroke = this.cloneStroke(this.currentStroke);
+        this.getStrokesForPage(pageNumber).push(finalizedStroke);
+        this.pushHistoryAction({
+          type: "add-stroke",
+          pageNumber,
+          stroke: this.cloneStroke(finalizedStroke)
+        });
       }
       this.currentStroke = null;
       this.currentPageNumber = null;
@@ -480,6 +520,96 @@ class PdfAnnotationView extends FileView {
       this.strokesByPage.set(pageNumber, strokes);
     }
     return strokes;
+  }
+
+  private hasAnyStrokes(): boolean {
+    for (const pageStrokes of this.strokesByPage.values()) {
+      if (pageStrokes.length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private pushHistoryAction(action: HistoryAction): void {
+    this.undoStack.push(action);
+    this.redoStack = [];
+    this.refreshHistoryButtons();
+  }
+
+  private undoLastAction(): void {
+    const action = this.undoStack.pop();
+    if (!action) {
+      return;
+    }
+
+    if (action.type === "add-stroke") {
+      const pageStrokes = this.strokesByPage.get(action.pageNumber);
+      if (pageStrokes && pageStrokes.length > 0) {
+        pageStrokes.pop();
+        if (pageStrokes.length === 0) {
+          this.strokesByPage.delete(action.pageNumber);
+        }
+      }
+      this.redoStack.push(action);
+    } else {
+      this.redoStack.push({
+        type: "clear",
+        previousPages: this.clonePagesMap(this.strokesByPage)
+      });
+      this.strokesByPage = this.clonePagesMap(action.previousPages);
+    }
+
+    this.renderAllPageStrokes();
+    this.scheduleAutosave();
+    this.refreshHistoryButtons();
+  }
+
+  private redoLastAction(): void {
+    const action = this.redoStack.pop();
+    if (!action) {
+      return;
+    }
+
+    if (action.type === "add-stroke") {
+      this.getStrokesForPage(action.pageNumber).push(this.cloneStroke(action.stroke));
+      this.undoStack.push(action);
+    } else {
+      this.undoStack.push({
+        type: "clear",
+        previousPages: this.clonePagesMap(this.strokesByPage)
+      });
+      this.strokesByPage.clear();
+    }
+
+    this.renderAllPageStrokes();
+    this.scheduleAutosave();
+    this.refreshHistoryButtons();
+  }
+
+  private cloneStroke(stroke: Stroke): Stroke {
+    return {
+      tool: stroke.tool,
+      color: stroke.color,
+      baseSize: stroke.baseSize,
+      inputMode: stroke.inputMode,
+      points: stroke.points.map((point) => ({
+        x: point.x,
+        y: point.y,
+        pressure: point.pressure
+      }))
+    };
+  }
+
+  private clonePagesMap(source: Map<number, Stroke[]>): Map<number, Stroke[]> {
+    const cloned = new Map<number, Stroke[]>();
+    for (const [pageNumber, strokes] of source.entries()) {
+      cloned.set(
+        pageNumber,
+        strokes.map((stroke) => this.cloneStroke(stroke))
+      );
+    }
+    return cloned;
   }
 
   private renderAllPageStrokes(): void {
