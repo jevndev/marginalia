@@ -210,7 +210,6 @@ class PdfAnnotationView extends FileView {
     colorInput.value = this.penColor;
     colorInput.title = "Pen color";
 
-    const sizeLabel = toolbar.createSpan({ text: "Stroke size" });
     const sizeInput = toolbar.createEl("input", { type: "range" });
     sizeInput.min = "1";
     sizeInput.max = "24";
