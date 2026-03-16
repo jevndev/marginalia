@@ -352,7 +352,6 @@ class PdfAnnotationView extends FileView {
         await this.renderSinglePage(pageNumber, page);
       }
       this.renderAllPageStrokes();
-      new Notice(`Loaded ${pdf.numPages} pages for annotation.`);
     } catch (error) {
       console.error(error);
       statusEl.setText("Could not render PDF. See console for details.");
@@ -898,38 +897,6 @@ export default class ObsidianHandwritingPlugin extends Plugin {
           this.isAutoSwitchingPdfView = false;
         });
     }));
-
-    this.addCommand({
-      id: "annotate-active-pdf",
-      name: "Open active PDF in annotation view",
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile();
-        if (!file || file.extension.toLowerCase() !== "pdf") {
-          return false;
-        }
-        if (!checking) {
-          const leaf = this.app.workspace.activeLeaf;
-          if (!leaf) {
-            new Notice("No active leaf is available for PDF annotation.");
-            return false;
-          }
-          void leaf.setViewState({
-            type: PDF_ANNOTATION_VIEW_TYPE,
-            active: true,
-            state: { file: file.path }
-          });
-        }
-        return true;
-      }
-    });
-
-    this.addCommand({
-      id: "show-handwriting-ready-notice",
-      name: "Show handwriting plugin notice",
-      callback: () => {
-        new Notice("Obsidian Handwriting plugin is loaded.");
-      }
-    });
   }
 
   onunload(): void {
