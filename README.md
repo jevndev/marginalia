@@ -1,5 +1,7 @@
 # Marginalia
 
+![Screenshot showing this plugin running in an obsidian window. The "Attention is all you need" paper is visible with various markings on it](example.png)
+
 An obsidian plugin which replaces the pdf viewer with one that allows you to annotate the pdf with a mouse or stylus.
 
 # Methodology
