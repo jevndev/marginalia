@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+from evdev import InputDevice, UInput, ecodes, list_devices
+import signal
+import sys
+import argparse
+
+def find_stylus(target_names: list[str]):
+    for path in list_devices():
+        dev = InputDevice(path)
+        if any(name in dev.name for name in target_names):
+            return dev
+    return None
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "target_names",
+        nargs="+",
+        help="Stylus device name(s) to match. Pass one or more values, optionally comma-separated.",
+    )
+    args = parser.parse_args()
+
+    parsed_names: list[str] = []
+    for item in args.target_names:
+        parsed_names.extend(part.strip() for part in item.split(",") if part.strip())
+
+    if len(parsed_names) == 0:
+        parser.print_help()
+        return 1
+
+    dev = find_stylus(parsed_names)
+    if dev is None:
+        print("Could not find stylus device. Available devices:")
+        for path in list_devices():
+            d = InputDevice(path)
+            print(f"  {path}: {d.name}")
+        sys.exit(1)
+
+    print(f"Using stylus device: {dev.path} ({dev.name})")
+
+    ui = UInput({ecodes.EV_KEY: [ecodes.KEY_F20]}, name="remap_eraser", version=0x3)
+    eraser_active = False
+
+
+    def release_and_exit(*_):
+        nonlocal eraser_active
+        nonlocal ui
+        if eraser_active:
+            ui.write(ecodes.EV_KEY, ecodes.KEY_F20, 0)
+            ui.syn()
+        ui.close()
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, release_and_exit)
+    signal.signal(signal.SIGTERM, release_and_exit)
+
+    for event in dev.read_loop():
+        if event.type != ecodes.EV_KEY:
+            continue
+
+        if event.code == ecodes.BTN_TOOL_RUBBER:
+            if event.value == 1 and not eraser_active:
+                ui.write(ecodes.EV_KEY, ecodes.KEY_F20, 1)
+                ui.syn()
+                eraser_active = True
+            elif event.value == 0 and eraser_active:
+                ui.write(ecodes.EV_KEY, ecodes.KEY_F20, 0)
+                ui.syn()
+                eraser_active = False
+
+        elif event.code == ecodes.BTN_TOOL_PEN:
+            # If pen comes into proximity, ensure F20 is up.
+            if event.value == 1 and eraser_active:
+                ui.write(ecodes.EV_KEY, ecodes.KEY_F20, 0)
+                ui.syn()
+                eraser_active = False
+
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
