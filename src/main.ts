@@ -8,7 +8,7 @@ import redoIconSvg from "../redo.svg";
 import clearIconSvg from "../trash.svg";
 import undoIconSvg from "../undo.svg";
 
-const PDF_ANNOTATION_VIEW_TYPE = "obsidian-handwriting-pdf";
+const PDF_ANNOTATION_VIEW_TYPE = "marginalia-pdf-view";
 
 type DrawTool = "pen" | "highlighter" | "eraser";
 
@@ -36,6 +36,10 @@ interface AnnotationDocument {
 
 interface PageLayer {
   pageNumber: number;
+  pageWrap: HTMLDivElement;
+  pageStack: HTMLDivElement;
+  baseCssWidth: number;
+  baseCssHeight: number;
   drawCanvas: HTMLCanvasElement;
   drawCtx: CanvasRenderingContext2D;
 }
@@ -60,6 +64,7 @@ class PdfAnnotationView extends FileView {
   private rootEl!: HTMLDivElement;
   private toolbarEl!: HTMLDivElement;
   private pagesHostEl!: HTMLDivElement;
+  private pagesZoomEl!: HTMLDivElement;
   private pageLayers = new Map<number, PageLayer>();
   private strokesByPage = new Map<number, Stroke[]>();
   private undoStack: HistoryAction[] = [];
@@ -77,6 +82,12 @@ class PdfAnnotationView extends FileView {
   private eraserSize = 18;
   private saveTimeout: number | null = null;
   private renderToken = 0;
+  private zoomScale = 1;
+  private readonly minZoomScale = 0.5;
+  private readonly maxZoomScale = 4;
+  private activeTouchPoints = new Map<number, { x: number; y: number }>();
+  private panState: { pointerId: number; lastX: number; lastY: number } | null = null;
+  private pinchState: { startDistance: number; startZoom: number; contentX: number; contentY: number } | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: ObsidianHandwritingPlugin) {
     super(leaf);
@@ -102,6 +113,7 @@ class PdfAnnotationView extends FileView {
     this.rootEl = this.contentEl.createDiv({ cls: "ohw-root" });
     this.toolbarEl = this.rootEl.createDiv({ cls: "ohw-toolbar" });
     this.pagesHostEl = this.rootEl.createDiv({ cls: "ohw-pages-host" });
+    this.pagesZoomEl = this.pagesHostEl.createDiv({ cls: "ohw-pages-zoom" });
     this.registerDomEvent(window, "keydown", (event) => {
       const syntheticConfig = this.plugin.getSyntheticEraserConfig();
       if (!syntheticConfig.enabled || !this.matchesSyntheticEraserKeyEvent(event, syntheticConfig.key)) {
@@ -132,6 +144,7 @@ class PdfAnnotationView extends FileView {
     });
 
     this.buildToolbar();
+    this.setupTouchNavigationHandlers();
     if (this.file) {
       await this.loadFileIntoView(this.file);
     }
@@ -167,6 +180,7 @@ class PdfAnnotationView extends FileView {
     this.file = file;
     this.annotationPath = `${file.path}.handwriting.json`;
     this.leaf.setEphemeralState({ file: file.path });
+    this.zoomScale = 1;
     this.clearViewState();
     await this.loadAnnotations();
     await this.renderPdfPages();
@@ -180,11 +194,14 @@ class PdfAnnotationView extends FileView {
     this.redoStack = [];
     this.currentStroke = null;
     this.currentPageNumber = null;
+    this.activeTouchPoints.clear();
+    this.panState = null;
+    this.pinchState = null;
     this.hardwareEraserActive = false;
     this.syntheticEraserActive = false;
     this.refreshHistoryButtons();
-    if (this.pagesHostEl) {
-      this.pagesHostEl.empty();
+    if (this.pagesZoomEl) {
+      this.pagesZoomEl.empty();
     }
   }
 
@@ -322,8 +339,8 @@ class PdfAnnotationView extends FileView {
 
   private async renderPdfPages(): Promise<void> {
     if (!this.file) {
-      this.pagesHostEl.empty();
-      this.pagesHostEl.createDiv({ cls: "ohw-status", text: "Open a PDF to annotate." });
+      this.pagesZoomEl.empty();
+      this.pagesZoomEl.createDiv({ cls: "ohw-status", text: "Open a PDF to annotate." });
       return;
     }
 
@@ -331,8 +348,8 @@ class PdfAnnotationView extends FileView {
     this.renderToken = renderId;
 
     this.pageLayers.clear();
-    this.pagesHostEl.empty();
-    const statusEl = this.pagesHostEl.createDiv({ cls: "ohw-status", text: "Rendering PDF pages..." });
+    this.pagesZoomEl.empty();
+    const statusEl = this.pagesZoomEl.createDiv({ cls: "ohw-status", text: "Rendering PDF pages..." });
 
     try {
       const binary = await this.app.vault.adapter.readBinary(this.file.path);
@@ -350,6 +367,7 @@ class PdfAnnotationView extends FileView {
         }
         await this.renderSinglePage(pageNumber, page);
       }
+      this.applyZoomToPageLayout();
       this.renderAllPageStrokes();
     } catch (error) {
       console.error(error);
@@ -365,7 +383,7 @@ class PdfAnnotationView extends FileView {
     const viewport = page.getViewport({ scale: fitScale });
     const deviceScale = window.devicePixelRatio || 1;
 
-    const pageWrap = this.pagesHostEl.createDiv({ cls: "ohw-page-wrap" });
+    const pageWrap = this.pagesZoomEl.createDiv({ cls: "ohw-page-wrap" });
     pageWrap.createDiv({ cls: "ohw-page-label", text: `Page ${pageNumber}` });
 
     const pageStack = pageWrap.createDiv({ cls: "ohw-page-stack" });
@@ -373,8 +391,8 @@ class PdfAnnotationView extends FileView {
     const pdfCanvas = pageStack.createEl("canvas", { cls: "ohw-pdf-canvas" });
     pdfCanvas.width = Math.floor(viewport.width * deviceScale);
     pdfCanvas.height = Math.floor(viewport.height * deviceScale);
-    pdfCanvas.style.width = `${viewport.width}px`;
-    pdfCanvas.style.height = `${viewport.height}px`;
+    pdfCanvas.style.width = "100%";
+    pdfCanvas.style.height = "100%";
 
     const pdfCtx = pdfCanvas.getContext("2d");
     if (!pdfCtx) {
@@ -386,16 +404,164 @@ class PdfAnnotationView extends FileView {
     const drawCanvas = pageStack.createEl("canvas", { cls: "ohw-draw-canvas" });
     drawCanvas.width = pdfCanvas.width;
     drawCanvas.height = pdfCanvas.height;
-    drawCanvas.style.width = pdfCanvas.style.width;
-    drawCanvas.style.height = pdfCanvas.style.height;
+    drawCanvas.style.width = "100%";
+    drawCanvas.style.height = "100%";
 
     const drawCtx = drawCanvas.getContext("2d");
     if (!drawCtx) {
       throw new Error(`Unable to initialize annotation canvas context for page ${pageNumber}.`);
     }
 
-    this.pageLayers.set(pageNumber, { pageNumber, drawCanvas, drawCtx });
+    this.pageLayers.set(pageNumber, {
+      pageNumber,
+      pageWrap,
+      pageStack,
+      baseCssWidth: viewport.width,
+      baseCssHeight: viewport.height,
+      drawCanvas,
+      drawCtx
+    });
     this.setupPointerHandlersForPage(pageNumber, drawCanvas);
+  }
+
+  private setupTouchNavigationHandlers(): void {
+    this.pagesHostEl.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") {
+        return;
+      }
+
+      event.preventDefault();
+      this.pagesHostEl.setPointerCapture(event.pointerId);
+      this.activeTouchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      this.updateTouchGestureState();
+    }, { passive: false });
+
+    this.pagesHostEl.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "touch" || !this.activeTouchPoints.has(event.pointerId)) {
+        return;
+      }
+
+      event.preventDefault();
+      this.activeTouchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+      if (this.activeTouchPoints.size >= 2 && this.pinchState) {
+        const [a, b] = this.getFirstTwoTouchPoints();
+        if (!a || !b) {
+          return;
+        }
+
+        const currentDistance = this.distanceBetweenPoints(a, b);
+        if (currentDistance <= 0) {
+          return;
+        }
+
+        const center = this.centerBetweenPoints(a, b);
+        const nextZoom = this.clampZoomScale(
+          this.pinchState.startZoom * (currentDistance / Math.max(this.pinchState.startDistance, 0.0001))
+        );
+        this.setZoomScale(nextZoom);
+        this.pagesHostEl.scrollLeft = this.pinchState.contentX * nextZoom - center.x;
+        this.pagesHostEl.scrollTop = this.pinchState.contentY * nextZoom - center.y;
+        return;
+      }
+
+      if (this.activeTouchPoints.size === 1 && this.panState && this.panState.pointerId === event.pointerId) {
+        const dx = event.clientX - this.panState.lastX;
+        const dy = event.clientY - this.panState.lastY;
+        this.pagesHostEl.scrollLeft -= dx;
+        this.pagesHostEl.scrollTop -= dy;
+        this.panState.lastX = event.clientX;
+        this.panState.lastY = event.clientY;
+      }
+    }, { passive: false });
+
+    const finishTouchPointer = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") {
+        return;
+      }
+      this.activeTouchPoints.delete(event.pointerId);
+      this.updateTouchGestureState();
+      this.scheduleAutosave();
+    };
+
+    this.pagesHostEl.addEventListener("pointerup", finishTouchPointer);
+    this.pagesHostEl.addEventListener("pointercancel", finishTouchPointer);
+    this.pagesHostEl.addEventListener("lostpointercapture", finishTouchPointer);
+  }
+
+  private updateTouchGestureState(): void {
+    if (this.activeTouchPoints.size >= 2) {
+      const [a, b] = this.getFirstTwoTouchPoints();
+      if (!a || !b) {
+        return;
+      }
+
+      const center = this.centerBetweenPoints(a, b);
+      this.panState = null;
+      this.pinchState = {
+        startDistance: Math.max(this.distanceBetweenPoints(a, b), 0.0001),
+        startZoom: this.zoomScale,
+        contentX: (this.pagesHostEl.scrollLeft + center.x) / Math.max(this.zoomScale, 0.0001),
+        contentY: (this.pagesHostEl.scrollTop + center.y) / Math.max(this.zoomScale, 0.0001)
+      };
+      return;
+    }
+
+    if (this.activeTouchPoints.size === 1) {
+      const [pointerId, point] = this.activeTouchPoints.entries().next().value as [number, { x: number; y: number }];
+      this.pinchState = null;
+      this.panState = {
+        pointerId,
+        lastX: point.x,
+        lastY: point.y
+      };
+      return;
+    }
+
+    this.panState = null;
+    this.pinchState = null;
+  }
+
+  private getFirstTwoTouchPoints(): [{ x: number; y: number } | null, { x: number; y: number } | null] {
+    const values = Array.from(this.activeTouchPoints.values());
+    return [values[0] ?? null, values[1] ?? null];
+  }
+
+  private distanceBetweenPoints(a: { x: number; y: number }, b: { x: number; y: number }): number {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    return Math.hypot(dx, dy);
+  }
+
+  private centerBetweenPoints(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } {
+    const rect = this.pagesHostEl.getBoundingClientRect();
+    return {
+      x: ((a.x + b.x) / 2) - rect.left,
+      y: ((a.y + b.y) / 2) - rect.top
+    };
+  }
+
+  private clampZoomScale(nextZoom: number): number {
+    return Math.max(this.minZoomScale, Math.min(this.maxZoomScale, nextZoom));
+  }
+
+  private setZoomScale(nextZoom: number): void {
+    const clamped = this.clampZoomScale(nextZoom);
+    if (Math.abs(clamped - this.zoomScale) < 0.001) {
+      return;
+    }
+    this.zoomScale = clamped;
+    this.applyZoomToPageLayout();
+  }
+
+  private applyZoomToPageLayout(): void {
+    for (const layer of this.pageLayers.values()) {
+      const scaledWidth = layer.baseCssWidth * this.zoomScale;
+      const scaledHeight = layer.baseCssHeight * this.zoomScale;
+      layer.pageWrap.style.width = `${scaledWidth}px`;
+      layer.pageStack.style.width = `${scaledWidth}px`;
+      layer.pageStack.style.height = `${scaledHeight}px`;
+    }
   }
 
   private setupPointerHandlersForPage(pageNumber: number, drawCanvas: HTMLCanvasElement): void {
@@ -871,6 +1037,10 @@ class PdfAnnotationView extends FileView {
           addValidStroke(1, stroke);
         }
       }
+
+      if (typeof parsed.zoom === "number" && Number.isFinite(parsed.zoom)) {
+        this.zoomScale = this.clampZoomScale(parsed.zoom);
+      }
     } catch (error) {
       console.error(error);
       new Notice("Could not load saved annotations for this PDF.");
@@ -890,7 +1060,8 @@ class PdfAnnotationView extends FileView {
       version: 2,
       sourcePdfPath: this.file.path,
       updatedAt: new Date().toISOString(),
-      pages
+      pages,
+      zoom: this.zoomScale
     };
 
     try {

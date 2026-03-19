@@ -49,6 +49,11 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
+	touch-action: none;
+	overscroll-behavior: contain;
+}
+
+.ohw-pages-zoom {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -63,6 +68,7 @@
 	flex-direction: column;
 	gap: 6px;
 	align-items: stretch;
+	margin-inline: auto;
 }
 
 .ohw-page-label {
@@ -75,7 +81,6 @@
 	position: relative;
 	overflow: hidden;
 	background: white;
-	width: 100%;
 }
 
 .ohw-pdf-canvas {
@@ -85,5 +90,5 @@
 .ohw-draw-canvas {
 	position: absolute;
 	inset: 0;
-	touch-action: pan-y;
+	touch-action: none;
 }
